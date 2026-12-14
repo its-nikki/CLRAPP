@@ -1,0 +1,372 @@
+<meta name='viewport' content='width=device-width, initial-scale=1'/><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#155eef">
+<title>SNNHS-CLRAPP</title>
+<style>
+*{box-sizing:border-box;font-family:Arial,sans-serif}
+body{margin:0;background:#f4f6fa;color:#202938}
+header{background:#155eef;color:white;padding:18px;text-align:center}
+main{max-width:650px;margin:20px auto;padding:15px}
+.card{background:white;padding:18px;margin:12px 0;border-radius:10px;border:1px solid #e1e5ed}
+h2{font-size:19px;margin-top:0}
+input,select,button{width:100%;padding:12px;margin:7px 0;border:1px solid #ccd2dc;border-radius:7px;font-size:15px}
+button{background:#155eef;color:white;border:0;font-weight:bold;cursor:pointer}
+.secondary{background:#e8efff;color:#155eef}
+.danger{background:#d93025}
+label{display:block;margin:8px 0}
+.group{display:inline-block;width:48%;padding:5px}
+.hidden{display:none}
+.item{border:1px solid #e1e5ed;padding:12px;border-radius:8px;margin:10px 0}
+.item a{color:#155eef;overflow-wrap:anywhere}
+.small{color:#667085;font-size:13px}
+#message{padding:10px;color:#155eef;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header>
+<h2>SNNHS-CLRAPP</h2>
+<div>Senior High's Centralized Learning Resource Application</div>
+</header>
+<main>
+<div id="message"></div>
+
+<section id="login" class="card">
+<h2>Login</h2>
+<select id="loginRole">
+<option value="student">Student</option>
+<option value="teacher">Teacher</option>
+<option value="admin">Administrator</option>
+</select>
+<input id="loginEmail" type="email" placeholder="Email">
+<input id="loginPassword" type="password" placeholder="Password">
+<button onclick="login()">Log In</button>
+<button class="secondary" onclick="showPage('studentRegister')">Student Registration</button>
+<button class="secondary" onclick="showPage('teacherRegister')">Teacher Registration</button>
+</section>
+
+<section id="studentRegister" class="card hidden">
+<h2>Student Registration</h2>
+<input id="sName" placeholder="Full name">
+<input id="sEmail" type="email" placeholder="Email">
+<input id="sPass" type="password" placeholder="Password (at least 6 characters)">
+<select id="sGroup">
+<option value="g11-he">Grade 11 - TECH-PRO - HE</option>
+<option value="g11-ict">Grade 11 - TECH-PRO - ICT</option>
+<option value="g12-he">Grade 12 - TVL - HE</option>
+<option value="g12-ict">Grade 12 - TVL - ICT</option>
+</select>
+<button onclick="registerStudent()">Register Student</button>
+<button class="secondary" onclick="showPage('login')">Back</button>
+</section>
+
+<section id="teacherRegister" class="card hidden">
+<h2>Teacher Registration</h2>
+<p class="small">Your account must be approved by the administrator before you can log in.</p>
+<input id="tName" placeholder="Full name">
+<input id="tEmail" type="email" placeholder="School or personal email">
+<input id="tPass" type="password" placeholder="Password (at least 6 characters)">
+<button onclick="registerTeacher()">Submit for Approval</button>
+<button class="secondary" onclick="showPage('login')">Back</button>
+</section>
+
+<section id="app" class="hidden">
+<div class="card">
+<h2 id="welcome"></h2>
+<p id="accountInfo" class="small"></p>
+<button class="secondary" onclick="logout()">Log Out</button>
+</div>
+
+<div id="teacherArea" class="hidden">
+<div class="card">
+<h2>Create Subject</h2>
+<input id="subjectName" placeholder="Subject name">
+<button onclick="addSubject()">Create Subject</button>
+</div>
+<div class="card">
+<h2>Post Learning Resource</h2>
+<input id="resourceTitle" placeholder="Resource title">
+<select id="resourceSubject"></select>
+<input id="resourceUrl" placeholder="Google Drive share link (https://...)">
+<p>Select groups:</p><div id="resourceGroups"></div>
+<button onclick="addResource()">Post Resource</button>
+<p class="small">Use a shareable Google Drive link with access set to anyone with the link.</p>
+</div>
+<div class="card"><h2>My Subjects</h2><div id="teacherSubjects"></div></div>
+<div class="card"><h2>My Resources</h2><div id="teacherResources"></div></div>
+</div>
+
+<div id="studentArea" class="hidden">
+<div class="card">
+<h2>Learning Resources</h2>
+<p id="studentStrand" class="small"></p>
+<p class="small">Only resources shared with your strand will appear here.</p>
+<div id="studentResources"></div>
+</div>
+</div>
+
+<div id="adminArea" class="hidden">
+<div class="card"><h2>Teacher Applications</h2><div id="teacherApplications"></div></div>
+<div class="card"><h2>All Subjects</h2><div id="adminSubjects"></div></div>
+<div class="card"><h2>All Learning Resources</h2><div id="adminResources"></div></div>
+</div>
+</section>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig={
+apiKey:"AIzaSyAdwiHZvk1Dyd6E1IULa_dNUdgQLcN48Lg",
+authDomain:"snnhs-clrapp.firebaseapp.com",
+projectId:"snnhs-clrapp",
+storageBucket:"snnhs-clrapp.firebasestorage.app",
+messagingSenderId:"343353880470",
+appId:"1:343353880470:web:884becfcf130ff3875f7b7",
+measurementId:"G-ESY2ZXVEXS"
+};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(),db=firebase.firestore();
+let currentUser=null,profile=null,subjects=[];
+let studentResourcesUnsub=null;
+const groups=[
+["g11-he","Grade 11 - TECH-PRO - HE"],
+["g11-ict","Grade 11 - TECH-PRO - ICT"],
+["g12-he","Grade 12 - TVL - HE"],
+["g12-ict","Grade 12 - TVL - ICT"]
+];
+const el=id=>document.getElementById(id);
+function msg(t){el("message").textContent=t}
+function safe(t){return String(t||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function showPage(id){
+["login","studentRegister","teacherRegister","app"].forEach(x=>el(x).classList.toggle("hidden",x!==id));
+msg("");
+}
+function groupBoxes(id){
+el(id).innerHTML=groups.map(g=>`<label class="group"><input type="checkbox" value="${g[0]}" style="width:auto"> ${g[1]}</label>`).join("");
+}
+function selectedGroups(id){
+return [...el(id).querySelectorAll("input:checked")].map(x=>x.value);
+}
+function groupName(key){return (groups.find(g=>g[0]===key)||[key,key])[1]}
+groupBoxes("resourceGroups");
+
+async function registerStudent(){
+let user;
+try{
+const name=el("sName").value.trim(),email=el("sEmail").value.trim(),password=el("sPass").value,groupKey=el("sGroup").value;
+if(!name||!email||password.length<6)throw Error("Enter all details. Password must be at least 6 characters.");
+msg("Creating student account...");
+const result=await auth.createUserWithEmailAndPassword(email,password);
+user=result.user;
+await db.collection("users").doc(user.uid).set({
+uid:user.uid,email,displayName:name,role:"student",status:"approved",groupKey,
+createdAt:firebase.firestore.FieldValue.serverTimestamp()
+});
+currentUser=user;
+profile=(await db.collection("users").doc(user.uid).get()).data();
+await openApp();
+}catch(e){
+if(user)await auth.signOut();
+msg(e.message);
+}
+}
+
+async function registerTeacher(){
+let user;
+try{
+const name=el("tName").value.trim(),email=el("tEmail").value.trim(),password=el("tPass").value;
+if(!name||!email||password.length<6)throw Error("Enter all details. Password must be at least 6 characters.");
+msg("Submitting teacher application...");
+const result=await auth.createUserWithEmailAndPassword(email,password);
+user=result.user;
+await db.collection("users").doc(user.uid).set({
+uid:user.uid,email,displayName:name,role:"teacher",status:"pending",
+createdAt:firebase.firestore.FieldValue.serverTimestamp()
+});
+await auth.signOut();
+showPage("login");
+msg("Application submitted! Wait for administrator approval before logging in.");
+}catch(e){
+if(user)await auth.signOut();
+msg(e.message);
+}
+}
+
+async function login(){
+try{
+msg("Logging in...");
+const result=await auth.signInWithEmailAndPassword(el("loginEmail").value.trim(),el("loginPassword").value);
+currentUser=result.user;
+const snap=await db.collection("users").doc(currentUser.uid).get();
+if(!snap.exists)throw Error("Account profile not found. Contact the administrator.");
+profile=snap.data();
+const wanted=el("loginRole").value;
+if(profile.role!==wanted)throw Error("Wrong login category. Select the correct account type.");
+if(profile.role==="teacher"&&profile.status!=="approved"){
+await auth.signOut();currentUser=null;
+throw Error(profile.status==="rejected"?"Your application was not approved.":"Your account is still waiting for administrator approval.");
+}
+if(profile.role==="student"&&profile.status!=="approved"){
+await auth.signOut();currentUser=null;
+throw Error("Your student account is not active.");
+}
+await openApp();
+}catch(e){if(auth.currentUser)await auth.signOut();currentUser=null;msg(e.message)}
+}
+
+async function openApp(){
+showPage("app");
+el("welcome").textContent="Welcome, "+(profile.displayName||profile.role);
+el("accountInfo").textContent=profile.role.toUpperCase();
+el("teacherArea").classList.toggle("hidden",profile.role!=="teacher");
+el("studentArea").classList.toggle("hidden",profile.role!=="student");
+el("adminArea").classList.toggle("hidden",profile.role!=="admin");
+if(profile.role==="teacher")await loadTeacher();
+if(profile.role==="student")loadStudent();
+if(profile.role==="admin")await loadAdmin();
+msg("");
+}
+async function logout(){
+if(studentResourcesUnsub){studentResourcesUnsub();studentResourcesUnsub=null;}
+await auth.signOut();currentUser=null;profile=null;subjects=[];showPage("login");
+}
+
+async function addSubject(){
+try{
+const name=el("subjectName").value.trim();
+if(!name)throw Error("Enter a subject name.");
+await db.collection("subjects").add({
+name,
+// Keep the existing Firestore rules satisfied automatically; no group selection is needed.
+groupKeys:["g11-he","g11-ict","g12-he","g12-ict"],
+teacherId:currentUser.uid,
+createdBy:currentUser.uid,
+createdAt:firebase.firestore.FieldValue.serverTimestamp()
+});
+el("subjectName").value="";
+msg("Subject created.");await loadTeacher();
+}catch(e){msg(e.message)}
+}
+async function addResource(){
+try{
+const title=el("resourceTitle").value.trim(),subjectId=el("resourceSubject").value;
+const fileUrl=el("resourceUrl").value.trim(),groupKeys=selectedGroups("resourceGroups");
+const subject=subjects.find(s=>s.id===subjectId);
+if(!title||!subject||!fileUrl||!groupKeys.length)throw Error("Complete all fields and select at least one group.");
+if(!/^https:\/\//i.test(fileUrl))throw Error("Enter a valid HTTPS link.");
+await db.collection("resources").add({
+title,subjectId,subjectName:subject.name,fileUrl,groupKeys,
+createdBy:currentUser.uid,teacherName:profile.displayName||"Teacher",
+createdAt:firebase.firestore.FieldValue.serverTimestamp()
+});
+el("resourceTitle").value="";el("resourceUrl").value="";
+groupBoxes("resourceGroups");msg("Resource posted.");await loadTeacher();
+}catch(e){msg(e.message)}
+}
+
+async function loadTeacher(){
+const s=await db.collection("subjects").where("teacherId","==",currentUser.uid).get();
+subjects=s.docs.map(d=>({id:d.id,...d.data()}));
+el("resourceSubject").innerHTML=subjects.map(s=>`<option value="${s.id}">${safe(s.name)}</option>`).join("");
+el("teacherSubjects").innerHTML=subjects.map(s=>`
+<div class="item"><b>${safe(s.name)}</b>
+<button class="danger" onclick="deleteSubject('${s.id}')">Delete Subject</button></div>`).join("")||"No subjects yet.";
+const r=await db.collection("resources").where("createdBy","==",currentUser.uid).get();
+el("teacherResources").innerHTML=r.docs.map(d=>resourceCard(d,true)).join("")||"No resources yet.";
+}
+function loadStudent(){
+if(studentResourcesUnsub){studentResourcesUnsub();studentResourcesUnsub=null;}
+
+const studentGroup=profile&&profile.groupKey;
+if(!studentGroup){
+el("studentStrand").textContent="";
+el("studentResources").textContent="Your strand is missing from your student profile. Please contact the administrator.";
+return;
+}
+
+el("studentStrand").textContent="Your strand: "+groupName(studentGroup);
+el("studentResources").textContent="Loading resources...";
+
+// Firestore returns only resources whose groupKeys array contains
+// this student's exact groupKey. This includes uploads from every teacher
+// that were shared with this strand.
+studentResourcesUnsub=db.collection("resources")
+.where("groupKeys","array-contains",studentGroup)
+.onSnapshot(snapshot=>{
+const matchingResources=snapshot.docs.filter(doc=>{
+const keys=doc.data().groupKeys;
+return Array.isArray(keys)&&keys.includes(studentGroup);
+});
+el("studentResources").innerHTML=matchingResources.map(d=>resourceCard(d,false)).join("")
+||"No learning resources have been shared with your strand yet.";
+},error=>{
+console.error("Student resource loading error:",error);
+el("studentResources").textContent="Unable to load resources: "+error.message;
+});
+}
+async function loadAdmin(){
+const [t,s,r]=await Promise.all([
+db.collection("users").where("role","==","teacher").get(),
+db.collection("subjects").get(),
+db.collection("resources").get()
+]);
+const pending=t.docs.filter(d=>d.data().status==="pending");
+el("teacherApplications").innerHTML=pending.map(d=>{
+const x=d.data();
+return `<div class="item"><b>${safe(x.displayName)}</b>
+<p>${safe(x.email)}</p><p class="small">Pending approval</p>
+<button onclick="approveTeacher('${d.id}')">Approve Teacher</button>
+<button class="danger" onclick="rejectTeacher('${d.id}')">Reject Application</button></div>`;
+}).join("")||"No pending teacher applications.";
+el("adminSubjects").innerHTML=s.docs.map(d=>{
+const x=d.data();
+return `<div class="item"><b>${safe(x.name)}</b>
+<button class="danger" onclick="deleteSubject('${d.id}')">Delete Subject</button></div>`;
+}).join("")||"No subjects.";
+el("adminResources").innerHTML=r.docs.map(d=>resourceCard(d,true)).join("")||"No resources.";
+}
+async function approveTeacher(id){
+if(!confirm("Approve this teacher account?"))return;
+try{
+await db.collection("users").doc(id).update({status:"approved",approvedAt:firebase.firestore.FieldValue.serverTimestamp()});
+msg("Teacher approved.");await loadAdmin();
+}catch(e){msg(e.message)}
+}
+async function rejectTeacher(id){
+if(!confirm("Reject this teacher application?"))return;
+try{
+await db.collection("users").doc(id).update({status:"rejected"});
+msg("Application rejected.");await loadAdmin();
+}catch(e){msg(e.message)}
+}
+function resourceCard(doc,canDelete){
+const x=doc.data();
+return `<div class="item"><b>${safe(x.title)}</b>
+<p class="small">${safe(x.subjectName||"")}</p>
+<p class="small">${(x.groupKeys||[]).map(groupName).join(", ")}</p>
+<a href="${safe(x.fileUrl)}" target="_blank" rel="noopener">Open Resource</a>
+${canDelete?`<button class="danger" onclick="deleteResource('${doc.id}')">Delete Resource</button>`:""}</div>`;
+}
+async function deleteResource(id){
+if(!confirm("Delete this resource?"))return;
+try{
+await db.collection("resources").doc(id).delete();
+msg("Resource deleted.");
+if(profile.role==="teacher")await loadTeacher();else await loadAdmin();
+}catch(e){msg(e.message)}
+}
+async function deleteSubject(id){
+if(!confirm("Delete this subject?"))return;
+try{
+await db.collection("subjects").doc(id).delete();
+msg("Subject deleted.");
+if(profile.role==="teacher")await loadTeacher();else await loadAdmin();
+}catch(e){msg(e.message)}
+}
+</script>
+</body>
+</html>
